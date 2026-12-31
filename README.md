@@ -3,6 +3,22 @@
 
 Ghid pentru configurarea rețelei și instalarea Docker Engine, Git și Docker Compose pe Ubuntu Server. Sistemul identificat în laborator este **Ubuntu 26.04.1 LTS**, hostname **devops**, utilizator **viking**.
 
+## 🏠 Serverul fizic din laborator
+
+| Element | Configurație confirmată |
+|---|---|
+| Gazdă | PC fizic cu Ubuntu, accesibil în rețeaua locală |
+| IPv4 LAN observat | 192.168.1.130 |
+| Adresă bridge Docker observată | 172.17.0.1 |
+| SSH / PuTTY | 192.168.1.130, port 22, utilizator viking |
+| Portainer după instalare | https://192.168.1.130:9443 |
+| Test Docker | Hello from Docker! confirmat în terminal |
+| Compose | v5.8.1 afișat în terminal |
+
+Adresa 172.17.0.1 aparține rețelei interne Docker. Pentru conectarea de pe alt calculator folosește adresa LAN 192.168.1.130. Pe un alt server folosește IP-ul lui real. O adresă obținută prin DHCP se poate schimba. Pentru o adresă stabilă poți configura o rezervare DHCP în router.
+
+**Pe acest PC fizic nu avem VirtualBox și nu configurăm Port Forwarding pentru acces din LAN.** Secțiunea despre VirtualBox de mai jos este o alternativă pentru un laborator în VM. Calculatorul Windows și serverul trebuie să se poată comunica în rețeaua locală.
+
 Aceste instrucțiuni se execută în consola Ubuntu sau într-o sesiune SSH/PuTTY. Ai nevoie de un cont cu sudo și de acces la internet pentru instalarea pachetelor.
 
 ```text
@@ -204,12 +220,96 @@ Păstrăm sudo pentru comenzile Docker. Nu este necesar să modifici permisiunil
 | Permission denied la docker.sock | Folosește sudo. Nu aplica chmod 777 pe socket. |
 | Descărcările eșuează | Verifică IP, rută, DNS și mesajele concrete din apt sau curl. |
 
+## 🐳 9. Instalează Portainer Community Edition
+
+Portainer este interfața web pentru containerele, imaginile, volumele și rețelele Docker ale serverului. La prima verificare, docker ps a afișat numai antetul tabelului. Acest lucru înseamnă că nu erau containere active.
+
+În PuTTY, pe Ubuntu, verifică întâi dacă există deja Portainer:
+
+```bash
+sudo docker ps -a --filter name=portainer
+```
+
+Dacă nu există containerul, creează volumul pentru configurație și pornește aplicația:
+
+```bash
+sudo docker volume create portainer_data
+sudo docker run -d \
+  --name portainer \
+  --restart=always \
+  -p 9443:9443 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v portainer_data:/data \
+  portainer/portainer-ce:lts
+```
+
+| Opțiune | Rol |
+|---|---|
+| -d | Rulează în fundal și afișează ID-ul containerului |
+| --name portainer | Atribuie numele containerului |
+| --restart=always | Configurează repornirea automată |
+| -p 9443:9443 | Publică interfața HTTPS pe portul serverului 9443 |
+| docker.sock | Permite administrarea Docker de către Portainer |
+| portainer_data:/data | Păstrează configurația când containerul este recreat |
+| portainer/portainer-ce:lts | Imaginea Portainer Community Edition, canalul LTS |
+
+Socketul Docker oferă acces administrativ asupra containerelor și gazdei. Protejează contul Portainer și păstrează accesul în rețeaua laboratorului.
+
+Dacă primești o eroare că numele există deja, inspectează containerul. Dacă este oprit, poți porni instanța existentă cu sudo docker start portainer.
+
+### 🌐 Deschide interfața din Windows
+
+Verifică în PuTTY:
+
+```bash
+sudo docker ps --filter name=portainer
+hostname -I
+```
+
+Din browserul Windows accesează **[Portainer pe serverul fizic](https://192.168.1.130:9443/)**. Portainer folosește implicit un certificat autosemnat. La avertismentul HTTPS verifică adresa și continuă pentru acest serviciu local recunoscut.
+
+Nu folosi 127.0.0.1 în browserul altui PC. Aceasta ar indica acel PC, nu serverul Ubuntu. Nu este necesară o regulă pe router pentru acces în aceeași rețea locală.
+
+### 🔐 Creează administratorul și obține Setup token
+
+1. În pagina New Portainer installation alege numele administratorului, de exemplu admin.
+2. Introdu și confirmă o parolă de minimum 12 caractere.
+3. Dacă apare câmpul Setup token, obține valoarea din PuTTY:
+
+```bash
+sudo docker logs portainer 2>&1 | grep -i token
+```
+
+4. Copiază numai valoarea tokenului în câmpul Setup token și apasă **Create user**.
+5. Alege **Get Started → local → Containers** pentru a vedea containerele acestui server.
+
+Tokenul și parola nu se salvează în Git, README sau capturi publice. Dacă configurarea inițială a expirat, repornește Portainer cu sudo docker restart portainer, reîncarcă pagina și consultă cel mai recent jurnal în privat. Nu reseta volumul cu date pentru a remedia un timeout.
+
+## 🩺 10. Verifică accesul la Portainer
+
+În PowerShell pe Windows:
+
+```powershell
+Test-NetConnection 192.168.1.130 -Port 9443
+Start-Process 'https://192.168.1.130:9443/'
+```
+
+Dacă portul nu răspunde, verifică întâi în PuTTY:
+
+```bash
+sudo docker ps -a --filter name=portainer
+sudo docker inspect --format '{{.State.Status}}' portainer
+sudo docker port portainer
+sudo ufw status
+```
+
+Consultă sudo docker logs --tail 50 portainer în privat. Jurnalul poate conține tokenul inițial. Confirmă că IP-ul serverului este încă 192.168.1.130 și că nu există o separare între clienți în rețeaua Wi-Fi. Dacă un firewall filtrează accesul, adaptează regulile la rețeaua ta. Porturile publicate de Docker interacționează cu regulile firewall ale gazdei. Vezi [documentația Docker pentru filtrarea traficului](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
+
 ## 📚 Surse și starea ghidului
 
 - [Ubuntu Server · configurarea rețelei](https://documentation.ubuntu.com/server/explanation/networking/configuring-networks/)
 - [Netplan · tutorial](https://netplan.readthedocs.io/en/stable/netplan-tutorial/)
 - [Docker Engine · instalare oficială Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+- [Portainer CE · instalare pe Docker în Linux](https://docs.portainer.io/start/install-ce/server/docker/linux)
 
-Ghidul este adaptat după identificarea Ubuntu 26.04.1 LTS din captura laboratorului. Instalarea și configurația DHCP nu au fost încă verificate până la capăt pe acest server. Exemplele de nume de interfață și fișier trebuie adaptate înainte de execuție.
-
-🏁 După ce testul Docker trece, putem instala Portainer și aplicațiile proprii.
+Ghidul este adaptat după identificarea Ubuntu 26.04.1 LTS și adresele comunicate din laborator. Instalarea Docker este confirmată prin testul hello-world și versiunea Compose v5.8.1. Pașii Portainer și obținerea tokenului au fost furnizați. Finalizarea contului și accesul în interfața Containers nu au fost încă confirmate. Configurația exactă a fișierului Netplan și numele interfeței nu au fost verificate pe server. Adaptează exemplele înainte de execuție.
