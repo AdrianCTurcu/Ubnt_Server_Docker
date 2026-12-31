@@ -305,6 +305,95 @@ sudo ufw status
 
 Consultă sudo docker logs --tail 50 portainer în privat. Jurnalul poate conține tokenul inițial. Confirmă că IP-ul serverului este încă 192.168.1.130 și că nu există o separare între clienți în rețeaua Wi-Fi. Dacă un firewall filtrează accesul, adaptează regulile la rețeaua ta. Porturile publicate de Docker interacționează cu regulile firewall ale gazdei. Vezi [documentația Docker pentru filtrarea traficului](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
 
+## 🌤️ 11. Instalează Meteo Zărnești + curs valutar din GitHub
+
+🚀 **Confirmat în laborator:** aplicația a fost construită și pornită pe PC-ul fizic Ubuntu. Pagina este accesibilă din browser la **[http://192.168.1.130:8082/](http://192.168.1.130:8082/)**.
+
+| Componentă | Valoare |
+|---|---|
+| Cod sursă | [AdrianCTurcu/Docker_Python_meteo](https://github.com/AdrianCTurcu/Docker_Python_meteo) |
+| Director Ubuntu | /home/viking/proiecte/meteo-app |
+| Imagine construită local | meteo-app:1.1 |
+| Container | meteo-app |
+| Mapare Docker | 8082 pe Ubuntu → 5000 în container |
+| Aplicație | Python și Flask, cu vreme de la Open-Meteo și curs EUR/USD în RON prin Frankfurter |
+
+### 📥 Clonează proiectul în PuTTY
+
+Pe o instalare nouă, cu directorul destinație liber:
+
+```bash
+mkdir -p ~/proiecte
+git clone https://github.com/AdrianCTurcu/Docker_Python_meteo.git ~/proiecte/meteo-app
+cd ~/proiecte/meteo-app
+ls -la
+```
+
+Dacă directorul există deja, verifică ce conține înainte să continui. Git descarcă sursele, Dockerfile și documentația. Imaginea Docker se construiește pe server din aceste fișiere.
+
+### 🔐 Autentificare pentru repository privat
+
+În laborator, GitHub a solicitat autentificare, iar clonarea a reușit după folosirea unui token.
+
+1. În GitHub deschide [crearea unui Fine-grained Personal Access Token](https://github.com/settings/personal-access-tokens/new).
+2. Alege numele Ubuntu-Meteo și o expirare scurtă, de exemplu 7 zile.
+3. La Resource owner selectează AdrianCTurcu. La Repository access selectează numai Docker_Python_meteo.
+4. Adaugă permisiunea Repository permissions → Contents → Read-only și generează tokenul.
+5. La promptul Git din PuTTY folosește AdrianCTurcu drept username și tokenul drept password. Parola contului GitHub nu se folosește pentru această operație HTTPS.
+
+Tokenul nu apare când îl lipești în terminal. Păstrează-l în vault și nu îl include în URL, cod, README sau capturi. Un secret salvat într-un mediu nu se transmite automat în sesiunea PuTTY a altui server. Pentru un repository public, clonarea poate funcționa fără token.
+
+### 🐳 Construiește și pornește aplicația
+
+Din directorul proiectului în Ubuntu:
+
+```bash
+cd ~/proiecte/meteo-app
+sudo docker build -t meteo-app:1.1 .
+```
+
+După terminarea cu succes a construirii, verifică dacă numele este liber cu sudo docker ps -a --filter name=meteo-app. Pentru prima pornire:
+
+```bash
+sudo docker run -d \
+  --name meteo-app \
+  --restart unless-stopped \
+  -p 8082:5000 \
+  meteo-app:1.1
+```
+
+Dacă instanța există și este oprită, folosește sudo docker start meteo-app. Nu repeta docker run pentru același nume.
+
+### 🌐 Accesează și verifică
+
+În PuTTY:
+
+```bash
+sudo docker ps --filter name=meteo-app
+sudo docker logs --tail 30 meteo-app
+curl -i http://127.0.0.1:8082/api/weather
+curl -i http://127.0.0.1:8082/api/currency
+```
+
+Din Windows, în aceeași rețea locală, deschide **http://192.168.1.130:8082/**. Folosește HTTP. Pentru Portainer adresa este separată, **https://192.168.1.130:9443/**, cu HTTPS.
+
+Nu este necesar Port Forwarding pentru acest server fizic. În Portainer găsești instanța în **local → Containers → meteo-app**. Aceasta a fost creată cu docker run, separat de stivele Compose.
+
+⏱️ Pagina verifică vremea la 30 s. Cursul valutar se verifică la o oră și folosește cache în memorie. VM-ul din laboratorul precedent și acest PC fizic sunt instalări independente ale aceleiași aplicații.
+
+Serverul trebuie să poată ieși pe internet către Open-Meteo și Frankfurter pentru date noi. Pagina poate fi accesibilă local chiar dacă unul dintre furnizori este temporar indisponibil. Serverul Flask folosit aici este destinat laboratorului.
+
+### 🔄 Administrare
+
+| Acțiune | Comandă |
+|---|---|
+| Oprire | sudo docker stop meteo-app |
+| Pornire | sudo docker start meteo-app |
+| Repornire | sudo docker restart meteo-app |
+| Jurnal în timp real | sudo docker logs -f meteo-app |
+
+Modificările surselor sau un git pull nu actualizează automat containerul. Pentru publicarea unui cod nou trebuie construită o nouă imagine și recreat containerul. [Ghidul aplicației](https://github.com/AdrianCTurcu/Docker_Python_meteo#readme) descrie și actualizarea cu posibilitate de revenire. Numele de container și metoda de deployment trebuie adaptate acestei instalări cu docker run.
+
 ## 📚 Surse și starea ghidului
 
 - [Ubuntu Server · configurarea rețelei](https://documentation.ubuntu.com/server/explanation/networking/configuring-networks/)
@@ -312,4 +401,4 @@ Consultă sudo docker logs --tail 50 portainer în privat. Jurnalul poate conți
 - [Docker Engine · instalare oficială Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
 - [Portainer CE · instalare pe Docker în Linux](https://docs.portainer.io/start/install-ce/server/docker/linux)
 
-Ghidul este adaptat după identificarea Ubuntu 26.04.1 LTS și adresele comunicate din laborator. Instalarea Docker este confirmată prin testul hello-world și versiunea Compose v5.8.1. Pașii Portainer și obținerea tokenului au fost furnizați. Finalizarea contului și accesul în interfața Containers nu au fost încă confirmate. Configurația exactă a fișierului Netplan și numele interfeței nu au fost verificate pe server. Adaptează exemplele înainte de execuție.
+Ghidul este adaptat după identificarea Ubuntu 26.04.1 LTS și adresele comunicate din laborator. Instalarea Docker este confirmată prin testul hello-world și versiunea Compose v5.8.1. Clonarea proiectului meteo, pornirea containerului și accesul în browser au fost confirmate de utilizator. Pașii Portainer și obținerea tokenului au fost furnizați. Finalizarea contului Portainer nu a fost confirmată separat. Configurația exactă a fișierului Netplan și numele interfeței nu au fost verificate pe server. Adaptează exemplele înainte de execuție.
